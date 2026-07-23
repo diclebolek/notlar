@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Active Directory, Kerberos ve NTLM Relay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#ffffff;
+    --surface:#f6f7fa;
+    --border:#e5e8ee;
+    --text:#1c2129;
+    --text-soft:#5b6270;
+    --blue:#3d6ff2;
+    --blue-tint:#eef2fe;
+    --teal:#12968a;
+    --teal-tint:#e9f7f5;
+    --amber:#c97a00;
+    --amber-tint:#fbf2e2;
+    --rose:#d1436a;
+    --rose-tint:#fbeaf0;
+    --green:#28935f;
+    --green-tint:#e9f6ef;
+    --violet:#6f4fd6;
+    --violet-tint:#f0ecfc;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'IBM Plex Sans',-apple-system,sans-serif;
+    line-height:1.7;
+    font-size:16px;
+  }
+  .page{
+    max-width:840px;
+    margin:0 auto;
+    padding:64px 28px 120px;
+  }
+
+  /* ---- Masthead ---- */
+  .masthead{margin-bottom:56px;}
+  .kicker{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12.5px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--blue);
+    font-weight:600;
+    margin-bottom:14px;
+  }
+  h1{
+    font-size:clamp(28px,4.2vw,40px);
+    line-height:1.18;
+    font-weight:700;
+    margin:0 0 10px;
+    letter-spacing:-.01em;
+  }
+  .subtitle{
+    font-size:17px;
+    color:var(--text-soft);
+    max-width:640px;
+    margin:0;
+  }
+  .masthead-rule{
+    margin-top:32px;
+    height:1px;
+    background:linear-gradient(to right,var(--blue),var(--teal),var(--amber),var(--rose),var(--green));
+    opacity:.55;
+  }
+
+  /* ---- Scope note (top) ---- */
+  .scope-note{
+    display:flex;
+    gap:16px;
+    background:var(--blue-tint);
+    border-left:4px solid var(--blue);
+    border-radius:6px;
+    padding:20px 22px;
+    margin:40px 0 56px;
+  }
+  .scope-note .label{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    letter-spacing:.1em;
+    font-weight:600;
+    color:var(--blue);
+    text-transform:uppercase;
+    margin-bottom:8px;
+  }
+  .scope-note p{margin:0;color:var(--text);font-size:15px;}
+
+  /* ---- Section headings ---- */
+  section{margin-top:64px;}
+  .section-head{
+    display:flex;
+    align-items:baseline;
+    gap:14px;
+    border-left:5px solid var(--blue);
+    padding-left:16px;
+    margin-bottom:22px;
+  }
+  .section-num{
+    font-family:'IBM Plex Mono',monospace;
+    font-weight:600;
+    font-size:13px;
+    color:var(--blue);
+    background:var(--blue-tint);
+    padding:3px 9px;
+    border-radius:20px;
+    white-space:nowrap;
+  }
+  h2{
+    font-size:23px;
+    font-weight:700;
+    margin:0;
+    letter-spacing:-.01em;
+  }
+  h3{
+    font-size:17.5px;
+    font-weight:600;
+    margin:34px 0 12px;
+    padding-left:14px;
+    border-left:3px solid var(--border);
+    color:var(--text);
+  }
+  p{margin:0 0 16px;color:var(--text);}
+  ul{margin:0 0 16px;padding-left:22px;}
+  li{margin-bottom:6px;}
+
+  /* ---- Callout boxes (replace emoji markers) ---- */
+  .callout{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    border-radius:6px;
+    padding:18px 22px;
+    margin:22px 0;
+  }
+  .callout .label{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    letter-spacing:.1em;
+    font-weight:600;
+    text-transform:uppercase;
+  }
+  .callout p{margin:0;font-size:15px;color:var(--text);}
+  .callout p + p{margin-top:8px;}
+
+  .callout.attack{background:var(--amber-tint);border-left:4px solid var(--amber);}
+  .callout.attack .label{color:var(--amber);}
+
+  .callout.info{background:var(--teal-tint);border-left:4px solid var(--teal);}
+  .callout.info .label{color:var(--teal);}
+
+  .callout.warning{background:var(--rose-tint);border-left:4px solid var(--rose);}
+  .callout.warning .label{color:var(--rose);}
+
+  .callout.critical{background:var(--violet-tint);border-left:4px solid var(--violet);}
+  .callout.critical .label{color:var(--violet);}
+
+  .callout.defense{background:var(--green-tint);border-left:4px solid var(--green);}
+  .callout.defense .label{color:var(--green);}
+
+  /* ---- Tables ---- */
+  .table-wrap{
+    overflow-x:auto;
+    margin:20px 0 28px;
+    border:1px solid var(--border);
+    border-radius:8px;
+  }
+  table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:14.5px;
+  }
+  thead th{
+    background:var(--surface);
+    text-align:left;
+    font-family:'IBM Plex Mono',monospace;
+    font-weight:600;
+    font-size:12px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    color:var(--text-soft);
+    padding:12px 16px;
+    border-bottom:1px solid var(--border);
+  }
+  tbody td{
+    padding:12px 16px;
+    border-bottom:1px solid var(--border);
+    vertical-align:top;
+    color:var(--text);
+  }
+  tbody tr:last-child td{border-bottom:none;}
+  td.term, th.term-col{
+    font-weight:600;
+    white-space:nowrap;
+    color:var(--text);
+  }
+  code, .mono{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:.93em;
+    background:var(--surface);
+    padding:1px 6px;
+    border-radius:4px;
+  }
+
+  /* ---- Flow steps (Kerberos aşamaları) ---- */
+  .step{
+    display:flex;
+    gap:16px;
+    margin:18px 0;
+  }
+  .step-badge{
+    flex:0 0 auto;
+    font-family:'IBM Plex Mono',monospace;
+    font-weight:600;
+    font-size:13px;
+    color:var(--blue);
+    background:var(--blue-tint);
+    border-radius:20px;
+    padding:4px 12px;
+    height:fit-content;
+  }
+  .step-body{flex:1;}
+  .step-body strong{color:var(--text);}
+
+  /* ---- Closing note ---- */
+  .closing{
+    margin-top:64px;
+    background:var(--surface);
+    border-radius:8px;
+    padding:26px 26px;
+    border-left:4px solid var(--text-soft);
+  }
+  .closing .label{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    letter-spacing:.1em;
+    font-weight:600;
+    text-transform:uppercase;
+    color:var(--text-soft);
+    margin-bottom:8px;
+  }
+  .closing p{margin:0;color:var(--text);font-size:15px;}
+
+  @media (max-width:600px){
+    .page{padding:40px 18px 90px;}
+    .section-head{gap:10px;}
+    h2{font-size:20px;}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="masthead">
+    <div class="kicker">Teknik Özet · Kimlik Doğrulama &amp; Saldırı Yüzeyi</div>
+    <h1>Active Directory, Kerberos ve NTLM Relay</h1>
+    <p class="subtitle">Kapsamlı teknik özet — kimlik doğrulama mimarisi, saldırı zinciri ve savunma önlemleri.</p>
+    <div class="masthead-rule"></div>
+  </div>
+
+  <div class="scope-note">
+    <div>
+      <div class="label">Eğitim Amaçlı Kapsam Notu</div>
+      <p>Bu doküman; CRTP, OSCP ve GOAD (Game of Active Directory) gibi savunma-odaklı güvenlik eğitimlerinde standart olarak işlenen, kavramsal düzeyde bir Active Directory kimlik doğrulama ve saldırı-yüzeyi anlatımıdır. Amaç, güvenlik ekiplerinin ortamlarını PetitPotam, NTLM Relay gibi bilinen tekniklere karşı değerlendirip sıkılaştırma (hardening) yapabilmesidir. Çalıştırılabilir saldırı komutları veya hedefe özel payload içermez.</p>
+    </div>
+  </div>
+
+  <!-- 1 -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">01</span>
+      <h2>Active Directory'nin Temel Yapısı</h2>
+    </div>
+    <p>Workgroup modelinde her makine kendi yerel kullanıcı veritabanını (SAM) tutar; bu yapı binlerce makineli bir kurumda yönetilemez hale gelir. Active Directory (AD), kimlik ve yetkiyi Domain Controller (DC) üzerindeki merkezi bir veritabanında toplayarak bu sorunu çözer.</p>
+
+    <h3>Temel Bileşenler</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="term-col">Kavram</th><th>Açıklama</th></tr></thead>
+        <tbody>
+          <tr><td class="term">Domain Controller (DC)</td><td>AD'nin merkezi; tüm kimlik doğrulama isteklerini karşılar</td></tr>
+          <tr><td class="term">NTDS.dit</td><td>DC üzerinde tüm kullanıcı hash'lerinin ve nesnelerin tutulduğu veritabanı dosyası</td></tr>
+          <tr><td class="term">Forest / Tree / Domain / OU</td><td>Hiyerarşik organizasyon yapısı</td></tr>
+          <tr><td class="term">Object (User, Computer, Group)</td><td>AD içindeki her varlık bir nesne olarak temsil edilir</td></tr>
+          <tr><td class="term">SID / RID</td><td>Her nesnenin benzersiz kimliği (SID = Domain kimliği + RID)</td></tr>
+          <tr><td class="term">SPN (Service Principal Name)</td><td>Bir servisin Kerberos üzerinde tanımlanma biçimi</td></tr>
+          <tr><td class="term">ACL / ACE</td><td>Nesneler üzerindeki izin yapısı; yetki zincirlerinin (BloodHound analizi) kaynağı</td></tr>
+          <tr><td class="term">GPO / SYSVOL</td><td>Merkezi politika dağıtım mekanizması</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout attack">
+      <div class="label">Saldırı Perspektifi</div>
+      <p>Tek bir DC ele geçirildiğinde veya NTDS.dit dosyası dışarı sızdırıldığında, domaindeki tüm kimlikler tehlikeye girer. Bu nedenle AD, kurumsal ortamlarda güvenlik ekiplerinin önceliklendirdiği bir numaralı savunma hedefidir.</p>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">02</span>
+      <h2>Kerberos Kimlik Doğrulama Süreci</h2>
+    </div>
+    <p>Kerberos, parolayı ağ üzerinden hiç açık göndermeyen, bilet (ticket) tabanlı bir protokoldür ve üçlü bir güven ilişkisine dayanır: İstemci (Client) – KDC (Key Distribution Center) – Hedef Servis. KDC, her Domain Controller üzerinde çalışır ve iki alt bileşenden oluşur: AS (Authentication Service) ve TGS (Ticket Granting Service).</p>
+
+    <h3>KDC'nin Rolü ve Güven İlişkisi</h3>
+    <ul>
+      <li>KDC, domaindeki tüm hesapların parola-türevi anahtarlarını (NTDS.dit üzerinden) bilir; bu nedenle hem istemciye hem de servise "ortak hakem" olarak güvenilir.</li>
+      <li>İstemci ile servis birbirinin parolasını hiçbir zaman doğrudan bilmez; güven, KDC'nin ürettiği ve şifrelediği biletler üzerinden kurulur.</li>
+      <li>Her bilet zaman damgalı ve sınırlı ömürlüdür; bu da çalınan bir biletin kullanım penceresini daraltır.</li>
+    </ul>
+
+    <h3>Aşama 1 — AS-REQ / AS-REP (İlk Kimlik Doğrulama)</h3>
+    <div class="step">
+      <span class="step-badge">AS-REQ</span>
+      <div class="step-body">Kullanıcı, KDC'nin AS bileşenine kendi parola-türevi anahtarıyla şifrelenmiş bir zaman damgası (pre-authentication verisi) gönderir.</div>
+    </div>
+    <p>KDC bu veriyi, kullanıcının NTDS.dit içindeki hash'i ile çözüp doğrular.</p>
+    <div class="step">
+      <span class="step-badge">AS-REP</span>
+      <div class="step-body">Doğrulama başarılıysa KDC, kullanıcıya iki şey döner: <strong>TGT</strong> (Ticket Granting Ticket) — krbtgt hesabının hash'i ile şifrelenmiş, kullanıcının kimlik bilgilerini taşıyan bilet — ve bir <strong>session key</strong>.</div>
+    </div>
+
+    <div class="callout info">
+      <div class="label">TGT'nin Önemi</div>
+      <p>Kullanıcı artık parolasını tekrar tekrar göndermeden, yalnızca bu bileti ibraz ederek servis istekleri yapabilir. TGT, oturumun kimlik "ana anahtarı" gibi düşünülebilir ve genellikle 10 saat gibi bir ömre sahiptir.</p>
+    </div>
+
+    <h3>Aşama 2 — TGS-REQ / TGS-REP (Servis Bileti Talebi)</h3>
+    <div class="step">
+      <span class="step-badge">TGS-REQ</span>
+      <div class="step-body">Kullanıcı bir servise (örn. SPN ile tanımlı bir dosya sunucusu) erişmek istediğinde, elindeki TGT'yi KDC'nin TGS bileşenine sunar.</div>
+    </div>
+    <p>KDC, TGT'nin geçerliliğini kontrol eder ve o servise özel bir TGS (Service Ticket) üretir; bu bilet hedef servisin hesap hash'i ile şifrelenmiştir.</p>
+    <div class="step">
+      <span class="step-badge">TGS-REP</span>
+      <div class="step-body">Üretilen servis bileti kullanıcıya döner.</div>
+    </div>
+
+    <h3>Aşama 3 — AP-REQ (Servise Sunum)</h3>
+    <ul>
+      <li>Kullanıcı, aldığı TGS'yi doğrudan hedef servise sunar.</li>
+      <li>Servis, bileti kendi hash'i ile çözebildiği için kullanıcının kimliğini KDC'ye tekrar sormadan doğrulayabilir.</li>
+    </ul>
+
+    <h3>Neden (Görünüşte) Güvenli Tasarlanmış?</h3>
+    <ul>
+      <li>Parola hiçbir aşamada açık biçimde ağ üzerinden gönderilmez.</li>
+      <li>Biletler zaman damgalı ve sınırlı ömürlüdür.</li>
+      <li>Servis, kullanıcının parola hash'ini hiç bilmeden kimlik doğrulayabilir.</li>
+    </ul>
+
+    <div class="callout info">
+      <div class="label">Not</div>
+      <p>Bu akış; Kerberoasting, AS-REP Roasting ile Golden/Silver Ticket gibi saldırıların temelini oluşturur. Bu doküman kapsamında yalnızca temel akış anlatılmıştır; ileri saldırı senaryoları ayrı bir konudur.</p>
+    </div>
+
+    <h3>Kerberos Akışı — Özet Tablo</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Adım</th><th>Mesaj</th><th>Kimden → Kime</th><th>İçerik</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">1</td><td class="term">AS-REQ</td><td>İstemci → KDC (AS)</td><td>Parola-türevi anahtarla şifreli zaman damgası</td></tr>
+          <tr><td class="mono">2</td><td class="term">AS-REP</td><td>KDC (AS) → İstemci</td><td>TGT (krbtgt hash'i ile şifreli) + session key</td></tr>
+          <tr><td class="mono">3</td><td class="term">TGS-REQ</td><td>İstemci → KDC (TGS)</td><td>TGT + erişilmek istenen SPN</td></tr>
+          <tr><td class="mono">4</td><td class="term">TGS-REP</td><td>KDC (TGS) → İstemci</td><td>TGS / Service Ticket (hedef servis hash'i ile şifreli)</td></tr>
+          <tr><td class="mono">5</td><td class="term">AP-REQ</td><td>İstemci → Hedef Servis</td><td>TGS'nin sunulması ve kimlik doğrulanması</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">03</span>
+      <h2>NTLM Nedir, Neden Hâlâ Var?</h2>
+    </div>
+    <p>Kerberos'un çalışamadığı durumlarda (IP ile erişim, workgroup ortamı, eski istemciler, bazı yanlış yapılandırmalar) sistem otomatik olarak NTLM'e düşer (fallback).</p>
+
+    <div class="callout warning">
+      <div class="label">Temel Tasarım Kusuru</div>
+      <p>NTLM'deki challenge-response alışverişi, hangi hedef sunucuya yönelik olduğunu kriptografik olarak bağlamaz (channel binding yoksa). Yani bir kimlik doğrulama alışverişi yakalanıp farklı bir hedefe iletilse (relay edilse) bile, hedef sistem bunun "başka bir yere yönelik" olduğunu ayırt edemez. NTLM Relay saldırılarının tamamı bu tek zafiyete dayanır.</p>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">04</span>
+      <h2>NTLM Relay Saldırısı — Kill Chain</h2>
+    </div>
+
+    <h3>Aşama 1 — Keşif / Zayıf Nokta Tespiti</h3>
+    <ul>
+      <li>Ağda SMB signing'i kapalı olan makineler taranır (ör. smb2-security-mode kontrolü yapan araçlarla).</li>
+      <li>Hedef olarak genellikle iş istasyonları seçilir; Domain Controller'larda SMB signing genellikle zorunludur.</li>
+    </ul>
+
+    <h3>Aşama 2 — Kimlik Doğrulamayı Tetikleme (Coercion)</h3>
+    <p>Saldırgan, kurbanın kendiliğinden bir kimlik doğrulama isteği göndermesini sağlamaya çalışır. Bilinen teknik kategorileri şunlardır:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="term-col">Teknik Kategorisi</th><th>Kavramsal Açıklama</th></tr></thead>
+        <tbody>
+          <tr><td class="term">LLMNR / NBT-NS / mDNS zehirlemesi</td><td>Ağda yanlış yazılmış bir paylaşım adına yapılan çözümleme isteklerine sahte yanıt verilerek, kurbanın istemcisinin saldırgana kimlik doğrulama göndermesi sağlanır.</td></tr>
+          <tr><td class="term">IPv6 / DHCPv6 spoofing (mitm6 sınıfı teknikler)</td><td>Windows istemcilerinin varsayılan olarak IPv6'yı tercih etmesinden faydalanılarak, WPAD yapılandırması üzerinden trafiğin saldırgan üzerinden geçmesi sağlanabilir.</td></tr>
+          <tr><td class="term">RPC tabanlı zorlama (PetitPotam / PrinterBug sınıfı)</td><td>MS-EFSRPC, MS-RPRN gibi RPC arayüzleri kötüye kullanılarak, bir sunucunun (hatta bazı senaryolarda bir Domain Controller'ın) saldırgana doğru kimlik doğrulaması başlatması tetiklenebilir.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout critical">
+      <div class="label">Kritik Ayrım — DC Hedeflendiğinde SMB Relay Neden Çalışmaz</div>
+      <p>PetitPotam / PrinterBug gibi RPC tabanlı tetikleme teknikleri bir Domain Controller'ı hedef alabilir; ancak Domain Controller'larda SMB signing varsayılan olarak zorunlu olduğundan, yakalanan bu kimlik doğrulama doğrudan bir SMB Relay saldırısına yönlendirilemez. Bu tür DC-kaynaklı tetiklemeler pratikte genellikle iki yöne kanalize edilir: (1) LDAP/LDAPS Relay üzerinden bir bilgisayar nesnesine RBCD (Resource-Based Constrained Delegation) yetkisi eklenmesi, ya da (2) NTLM-to-Kerberos geçişi kapsamında AD CS (sertifika servisleri) veya "Shadow Credentials" (msDS-KeyCredentialLink) tabanlı senaryolar.</p>
+      <p>Bu ayrım, bir DC'nin tetiklenmesinin otomatik olarak "DC ele geçirildi" anlamına gelmediğini, saldırının hangi relay yoluna kanalize edildiğinin belirleyici olduğunu gösterir.</p>
+    </div>
+
+    <h3>Aşama 3 — Relay (Yönlendirme) ve Relay Türleri</h3>
+    <p>Yakalanan kimlik doğrulama denemesi kırılmaya çalışılmaz; canlı olarak, kurbanın kimliğini kullanarak başka bir hedef sisteme anında iletilir (relay edilir). Aşağıdaki dört relay hedefi, gerçek dünya saldırı zincirlerinde en sık karşılaşılan yollardır:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="term-col">Relay Türü</th><th>Nasıl Çalışır (Kavramsal)</th><th>Sonuç / Etki</th></tr></thead>
+        <tbody>
+          <tr><td class="term">SMB Relay</td><td>Yakalanan kimlik doğrulama, SMB protokolü üzerinden başka bir makineye iletilir. Relay edilen hesap o makinede yerel yönetici yetkisine sahipse, SMB oturumu üzerinden dosya paylaşımlarına erişim ve idari işlemler mümkün olur.</td><td>Hedef makinede SAM veritabanının dökülmesi, hash'lerin ele geçirilmesi, komut çalıştırma (relay edilen hesap yerel admin ise).</td></tr>
+          <tr><td class="term">LDAP / LDAPS Relay</td><td>Yakalanan kimlik doğrulama, Domain Controller'ın LDAP servisine iletilir. LDAP signing tek başına yeterli olmayabilir; channel binding devre dışıysa relay yine başarılı olabilir.</td><td>Admin hakkı gerekmeden AD nesnelerinde değişiklik: örn. bir bilgisayar hesabına RBCD yetkisi eklenerek o hesap üzerinden hedef sisteme tam yetkili erişim sağlanması.</td></tr>
+          <tr><td class="term">HTTP / HTTPS Relay ve WebDAV İstismarı</td><td>Kurban, LLMNR/NBT-NS zehirlemesi sırasında bir paylaşıma değil, bir WebDAV servisine yönlendirilir (kavramsal olarak: saldırgan makinede çalışan bir WebDAV uç noktası). WebDAV istemcisi (WebClient servisi), SMB'den bağımsız bir yol üzerinden kimlik doğrulama göndermeye zorlanır.</td><td>SMB portlarının kapalı/korumalı olduğu, modern ve sıkılaştırılmış istemcilerde bile relay'in tetiklenebilmesi; bu nedenle "SMB signing yeterli" varsayımını geçersiz kılar.</td></tr>
+          <tr><td class="term">RPC / DCOM Relay</td><td>Bazı RPC/DCOM arayüzleri, kimlik doğrulamanın farklı bir protokole (ör. LDAP) relay edilmesi için tetikleyici olarak kullanılabilir; özellikle DC kaynaklı tetiklemelerde SMB yerine bu yollar tercih edilir.</td><td>Genellikle LDAP relay ile birleşerek RBCD veya delegasyon tabanlı yetki kazanımına kanalize edilir.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout attack">
+      <div class="label">Saldırı Perspektifi</div>
+      <p>WebDAV vektörünün önemi: Responder / LLMNR zehirlemesi ile birlikte kullanıldığında, kurbanın işletim sistemi üzerindeki WebClient servisi etkinse, SMB engellenmiş olsa dahi kimlik doğrulama yine de tetiklenebilir. Bu nedenle savunma tarafında yalnızca SMB portlarını kısıtlamak yeterli bir önlem değildir; WebClient servisinin ihtiyaç yoksa devre dışı bırakılması önerilir.</p>
+    </div>
+
+    <h3>Zamanlama / Yeniden Deneme Davranışı (Kavramsal)</h3>
+    <p>Relay araçlarında yakalanan kimlik doğrulama, canlı bir oturumun parçası olduğu için hedef sunucuya iletim belirli bir zaman penceresi içinde tamamlanmalıdır. Ağ gecikmesi veya kurbanın oturum açma davranışı bu pencereyi etkileyebilir; bazı durumlarda kimlik doğrulama denemesi zaman aşımına uğrayabilir veya istemci tarafında yeniden deneme (retry) tetiklenebilir. Bu davranış, saldırının güvenilirliğini etkileyen operasyonel bir değişken olarak literatürde ele alınır; savunma açısından asıl belirleyici olan ise yukarıda anlatılan protokol seviyesi önlemlerdir (signing, channel binding).</p>
+
+    <h3>Aşama 4 — Sonuç / Yetki Kazanımı</h3>
+    <ul>
+      <li>LDAP relay senaryosunda saldırgan, düşük yetkili bir kimlikle bile domain içinde yanal hareket ve bazı durumlarda yetki yükseltme gerçekleştirebilir.</li>
+      <li>SMB relay senaryosunda ise relay edilen hesabın yerel yönetici olduğu makinelerde doğrudan komut çalıştırma veya kimlik bilgisi dökümü mümkün olabilir.</li>
+    </ul>
+  </section>
+
+  <!-- 5 -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">05</span>
+      <h2>SMB'nin Saldırı Zincirindeki Rolü — Detaylı Bakış</h2>
+    </div>
+    <p>SMB (Server Message Block), Windows ortamlarında dosya/yazıcı paylaşımı ve idari işlemler için kullanılan temel protokoldür ve NTLM kimlik doğrulamasını taşıyabilir. NTLM Relay bağlamında SMB'nin rolü iki yönlüdür:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="term-col">Rol</th><th>Açıklama</th></tr></thead>
+        <tbody>
+          <tr><td class="term">Taşıyıcı (Kurban tarafı)</td><td>Kurban makine, zehirlenmiş bir isim çözümlemesi sonucu saldırgana SMB kimlik doğrulaması göndermeye yönlendirilir (ör. var olmayan bir paylaşıma bağlanmaya çalışırken).</td></tr>
+          <tr><td class="term">Hedef (Relay tarafı)</td><td>Yakalanan kimlik doğrulama, başka bir makinenin SMB servisine iletilir. Relay'in başarılı olabilmesi için hedef makinede SMB signing zorunlu OLMAMALIDIR; aksi halde imzasız oturum kurulumu reddedilir ve relay başarısız olur.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Relay başarılı olduğunda, saldırgan kurbanın kimliğiyle açılmış bir SMB oturumuna sahip olur. Bu oturumun idari paylaşımlara (ör. ADMIN$) erişim yetkisi varsa, uzaktan hizmet oluşturma mekanizmaları üzerinden kod çalıştırma ya da yerel SAM veritabanının uzaktan dökülmesi gibi klasik post-exploitation adımlarının önü açılır. Bu adımların gerçekleşip gerçekleşmeyeceği, hedef sistemdeki ek koruma katmanlarına (bkz. bölüm 6: Credential Guard / LSA Protection) bağlıdır.</p>
+  </section>
+
+  <!-- 6 -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">06</span>
+      <h2>Savunma Önlemleri</h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="term-col">Önlem</th><th>Neyi Engeller</th><th>Neden Tek Başına Yeterli Olmayabilir</th></tr></thead>
+        <tbody>
+          <tr><td class="term">SMB Signing (zorunlu)</td><td>SMB Relay saldırılarını doğrudan engeller.</td><td>Yalnızca SMB'yi kapsar; HTTP/WebDAV veya LDAP relay yollarını etkilemez.</td></tr>
+          <tr><td class="term">LDAP Signing</td><td>İmzasız LDAP oturumlarını reddeder.</td><td>LDAP signing açık olsa bile, Channel Binding kapalıysa bazı relay türleri hâlâ başarılı olabilir; signing tek başına bağlantıyı hedefe kriptografik olarak bağlamaz.</td></tr>
+          <tr><td class="term">LDAP Channel Binding + EPA</td><td>Kimlik doğrulamayı belirli bir TLS kanalına kriptografik olarak bağlar; relay edilen bir oturumun farklı bir bağlantı üzerinden kullanılmasını engeller.</td><td>Modern Windows ortamlarında NTLM Relay'i kalıcı olarak kapatan asıl kilit mekanizma budur; LDAP signing'in tamamlayıcısı olarak düşünülmelidir, alternatifi değil.</td></tr>
+          <tr><td class="term">LLMNR / NBT-NS devre dışı bırakma</td><td>Responder sınıfı araçların en sık kullandığı zehirleme kaynağını ortadan kaldırır.</td><td>mDNS veya DHCPv6/mitm6 gibi alternatif tetikleme kanallarını kapatmaz.</td></tr>
+          <tr><td class="term">IPv6 devre dışı bırakma / DHCPv6 Guard</td><td>mitm6 sınıfı IPv6/WPAD tabanlı yönlendirme saldırılarını engeller.</td><td>Ortamda IPv6 gerçekten kullanılmıyorsa uygulanabilir; aksi halde işlevsellik kaybı olur.</td></tr>
+          <tr><td class="term">WebClient (WebDAV istemci) servisinin kapatılması</td><td>HTTP/WebDAV üzerinden tetiklenen relay senaryolarını engeller.</td><td>Bazı iş uygulamaları WebDAV'a bağımlı olabilir; devre dışı bırakmadan önce envanter kontrolü gerekir.</td></tr>
+          <tr><td class="term">Credential Guard / LSA Protection</td><td>LSASS bellek alanından düz metin parola veya NTLM hash çekilmesini zorlaştırır; relay sonrası yerel yetki yükseltme adımını kısıtlar.</td><td>Relay'in kendisini engellemez; yalnızca relay SONRASI etki alanını daraltır. SMB/LDAP signing'in yerine geçmez.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout defense">
+      <div class="label">Savunma Özeti</div>
+      <p>Tek bir önlem NTLM Relay'i tam olarak kapatmaz; bu bir "katmanlı savunma" (defense in depth) senaryosudur. Pratikte önerilen minimum kombinasyon: SMB signing (zorunlu) + LDAP signing + LDAP Channel Binding/EPA + LLMNR/NBT-NS kapatma + gereksizse WebClient servisinin kapatılması. Credential Guard/LSA Protection ise relay başarılı olsa dahi saldırganın elde edebileceği kazancı sınırlayan bir son-hat önlemdir.</p>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">07</span>
+      <h2>Saldırı Zinciri — Uçtan Uca Özet</h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="term-col">Aşama</th><th>Amaç</th><th>Örnek Teknik Kategorisi</th><th>İlgili Savunma</th></tr></thead>
+        <tbody>
+          <tr><td class="term">1. Keşif</td><td>Signing kapalı hedefleri bulmak</td><td>SMB security-mode taraması</td><td>Ortam genelinde signing zorunluluğu</td></tr>
+          <tr><td class="term">2. Coercion</td><td>Kurbanı kimlik doğrulamaya zorlamak</td><td>LLMNR/NBT-NS, mitm6, RPC tetikleme</td><td>LLMNR/NBT-NS kapatma, IPv6 kontrolü</td></tr>
+          <tr><td class="term">3. Relay</td><td>Yakalanan kimliği başka hedefe iletmek</td><td>SMB / LDAP / HTTP-WebDAV / RPC-DCOM relay</td><td>Signing + Channel Binding + EPA</td></tr>
+          <tr><td class="term">4. Yetki Kazanımı</td><td>Kalıcı erişim veya yetki yükseltme</td><td>RBCD, hash dump, komut çalıştırma</td><td>Credential Guard, LSA Protection, en az yetki ilkesi</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="closing">
+    <div class="label">Kapanış Notu</div>
+    <p>Bu üç bölüm birbirini tamamlayan bir "AD Saldırı Zinciri" anlatısı oluşturur: AD Temelleri → Kerberos/NTLM Kimlik Doğrulama → NTLM Relay ile İstismar → Savunma. Bir sonraki mantıklı konu başlıkları Kerberoasting, AS-REP Roasting ve Golden/Silver Ticket senaryolarıdır; istenirse aynı düzende ayrı bir doküman olarak hazırlanabilir.</p>
+  </div>
+
+</div>
+</body>
+</html>
